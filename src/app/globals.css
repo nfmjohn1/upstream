@@ -1,26 +1,149 @@
 @import "tailwindcss";
 
+/* ============================================
+   UPSTREAM DESIGN SYSTEM — Design Tokens
+   "Vintage Rolex × Lee Wulff"
+   ============================================ */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Primary — Deep river tones */
+  --upstream-midnight: #1a1f16;
+  --upstream-deep-water: #2c3527;
+  --upstream-river-rock: #8b8578;
+
+  /* Accent — Warmth and heritage */
+  --upstream-aged-gold: #c4a265;
+  --upstream-copper: #b87333;
+  --upstream-parchment: #f5f0e8;
+  --upstream-linen: #ece6d9;
+
+  /* Functional */
+  --upstream-success: #4a7c59;
+  --upstream-warning: #c4a265;
+  --upstream-danger: #8b3a3a;
+  --upstream-info: #5b7e95;
+
+  /* Text */
+  --upstream-text-primary: #1a1f16;
+  --upstream-text-secondary: #6b6560;
+  --upstream-text-on-dark: #f5f0e8;
+  --upstream-text-gold: #c4a265;
+
+  /* Spacing */
+  --upstream-sidebar-width: 260px;
+  --upstream-topnav-height: 64px;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-midnight: var(--upstream-midnight);
+  --color-deep-water: var(--upstream-deep-water);
+  --color-river-rock: var(--upstream-river-rock);
+  --color-aged-gold: var(--upstream-aged-gold);
+  --color-copper: var(--upstream-copper);
+  --color-parchment: var(--upstream-parchment);
+  --color-linen: var(--upstream-linen);
+  --color-success: var(--upstream-success);
+  --color-warning: var(--upstream-warning);
+  --color-danger: var(--upstream-danger);
+  --color-info: var(--upstream-info);
+  --color-text-primary: var(--upstream-text-primary);
+  --color-text-secondary: var(--upstream-text-secondary);
+  --color-text-on-dark: var(--upstream-text-on-dark);
+  --color-text-gold: var(--upstream-text-gold);
+
+  --font-display: var(--font-playfair);
+  --font-body: var(--font-source-serif);
+  --font-mono: var(--font-ibm-plex-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+/* ============================================
+   Base Styles
+   ============================================ */
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--upstream-parchment);
+  color: var(--upstream-text-primary);
+  font-family: var(--font-body), Georgia, "Times New Roman", serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Subtle paper grain texture */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0.015;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 256px 256px;
+}
+
+/* ============================================
+   Typography Utilities
+   ============================================ */
+
+.font-display {
+  font-family: var(--font-display), Georgia, serif;
+}
+
+.font-body {
+  font-family: var(--font-body), Georgia, serif;
+}
+
+.font-mono-upstream {
+  font-family: var(--font-mono), "Courier New", monospace;
+}
+
+.small-caps {
+  font-variant: small-caps;
+  letter-spacing: 0.05em;
+}
+
+.display-caps {
+  font-family: var(--font-display), Georgia, serif;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+}
+
+/* ============================================
+   Scrollbar Styling
+   ============================================ */
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--upstream-linen);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--upstream-river-rock);
+  border-radius: 2px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--upstream-copper);
+}
+
+/* ============================================
+   Selection Styling
+   ============================================ */
+
+::selection {
+  background: var(--upstream-aged-gold);
+  color: var(--upstream-midnight);
+}
+
+/* ============================================
+   Focus Styling
+   ============================================ */
+
+*:focus-visible {
+  outline: 2px solid var(--upstream-aged-gold);
+  outline-offset: 2px;
 }
