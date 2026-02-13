@@ -147,3 +147,67 @@ body::before {
   outline: 2px solid var(--upstream-aged-gold);
   outline-offset: 2px;
 }
+
+/* ============================================
+   Scroll Reveal Animations
+   ============================================ */
+
+.sr-hidden {
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity 0.7s ease-out, transform 0.7s ease-out;
+}
+
+.sr-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ============================================
+   Landing Page Animations
+   ============================================ */
+
+@keyframes landing-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes landing-line-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.animate-landing-fade-in {
+  animation: landing-fade-in 0.8s ease-out both;
+}
+
+.animate-landing-fade-in-delay-1 {
+  animation: landing-fade-in 0.8s ease-out 0.15s both;
+}
+
+.animate-landing-fade-in-delay-2 {
+  animation: landing-fade-in 0.8s ease-out 0.3s both;
+}
+
+.animate-landing-fade-in-delay-3 {
+  animation: landing-fade-in 0.8s ease-out 0.45s both;
+}
+
+.animate-landing-fade-in-delay-4 {
+  animation: landing-fade-in 0.8s ease-out 0.6s both;
+}
+
+.animate-landing-line-grow {
+  animation: landing-line-grow 1s ease-out 0.5s both;
+  transform-origin: left;
+}

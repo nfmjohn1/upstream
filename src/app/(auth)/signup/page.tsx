@@ -54,8 +54,8 @@ export default function SignupPage() {
       return;
     }
 
-    // If auto-confirmed, redirect
-    window.location.href = "/dashboard";
+    // If auto-confirmed, redirect to onboarding wizard
+    window.location.href = "/onboarding";
   }
 
   return (

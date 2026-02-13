@@ -37,6 +37,8 @@ export interface Lodge {
   accent_color: string | null;
   stripe_account_id: string | null;
   subscription_tier: SubscriptionTier;
+  onboarding_completed: boolean;
+  onboarding_step: number;
   created_at: string;
   updated_at: string;
 }

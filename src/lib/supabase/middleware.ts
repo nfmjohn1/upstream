@@ -56,5 +56,41 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Onboarding enforcement: redirect incomplete lodges to /onboarding
+  const isOnboardingRoute =
+    pathname === "/onboarding" || pathname.startsWith("/onboarding/");
+
+  if (user && !isPublicRoute && !isApiRoute) {
+    const { data: profile } = await supabase
+      .from("users")
+      .select("lodge_id")
+      .eq("id", user.id)
+      .single();
+
+    if (profile?.lodge_id) {
+      const { data: lodge } = await supabase
+        .from("lodges")
+        .select("onboarding_completed")
+        .eq("id", profile.lodge_id)
+        .single();
+
+      if (lodge) {
+        // Not completed → force to onboarding
+        if (!lodge.onboarding_completed && !isOnboardingRoute) {
+          const url = request.nextUrl.clone();
+          url.pathname = "/onboarding";
+          return NextResponse.redirect(url);
+        }
+
+        // Already completed → don't allow revisiting onboarding
+        if (lodge.onboarding_completed && isOnboardingRoute) {
+          const url = request.nextUrl.clone();
+          url.pathname = "/dashboard";
+          return NextResponse.redirect(url);
+        }
+      }
+    }
+  }
+
   return supabaseResponse;
 }
