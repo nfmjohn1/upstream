@@ -59,7 +59,7 @@ export default async function DashboardPage() {
     .eq("id", user.id)
     .single();
 
-  if (!profile?.lodge_id) redirect("/login");
+  if (!profile?.lodge_id) redirect("/onboarding");
 
   const {
     arrivals,

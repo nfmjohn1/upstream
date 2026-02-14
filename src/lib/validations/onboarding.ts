@@ -6,7 +6,7 @@ export const lodgeDetailsSchema = z.object({
   description: z.string().max(500),
   phone: z.string(),
   email: z.string().email("Invalid email address").or(z.literal("")),
-  website: z.string().url("Invalid URL").or(z.literal("")),
+  website: z.string(),
 });
 
 export type LodgeDetailsInput = z.infer<typeof lodgeDetailsSchema>;
@@ -96,6 +96,7 @@ export type PackagesStepInput = z.infer<typeof packagesStepSchema>;
 // Step 8: Branding
 export const brandingSchema = z.object({
   accent_color: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Invalid color"),
+  logo_url: z.string().nullable(),
 });
 
 export type BrandingInput = z.infer<typeof brandingSchema>;

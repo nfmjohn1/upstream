@@ -29,7 +29,7 @@ const SPECIALTY_SUGGESTIONS = [
 const PAY_TYPES = [
   { value: "", label: "Not set" },
   { value: "flat", label: "Flat rate" },
-  { value: "percentage", label: "Percentage" },
+  { value: "percentage", label: "Percentage of Booking Revenue" },
 ];
 
 interface StepGuidesProps {

@@ -304,6 +304,7 @@ export async function completeOnboarding(
     .from("lodges")
     .update({
       accent_color: validated.data.accent_color,
+      logo_url: validated.data.logo_url,
       onboarding_step: 8,
       onboarding_completed: true,
     })

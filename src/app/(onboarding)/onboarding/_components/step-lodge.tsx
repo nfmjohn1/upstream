@@ -104,8 +104,8 @@ export function StepLodge({ lodge, onNext }: StepLodgeProps) {
 
         <Input
           label="Website"
-          type="url"
-          placeholder="https://yourlodge.com"
+          type="text"
+          placeholder="www.yourlodge.com"
           error={errors.website?.message}
           {...register("website")}
         />

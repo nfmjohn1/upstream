@@ -67,7 +67,14 @@ export async function updateSession(request: NextRequest) {
       .eq("id", user.id)
       .single();
 
-    if (profile?.lodge_id) {
+    if (!profile?.lodge_id) {
+      // New user with no lodge → send to onboarding
+      if (!isOnboardingRoute) {
+        const url = request.nextUrl.clone();
+        url.pathname = "/onboarding";
+        return NextResponse.redirect(url);
+      }
+    } else {
       const { data: lodge } = await supabase
         .from("lodges")
         .select("onboarding_completed")

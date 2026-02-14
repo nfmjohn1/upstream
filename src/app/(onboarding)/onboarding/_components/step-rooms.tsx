@@ -189,6 +189,7 @@ export function StepRooms({ initialRooms, onNext }: StepRoomsProps) {
                     {AMENITY_OPTIONS.map((amenity) => (
                       <Checkbox
                         key={amenity}
+                        id={`room-${index}-${amenity.toLowerCase().replace(/\s+/g, "-")}`}
                         label={amenity}
                         checked={roomAmenities.includes(amenity)}
                         onChange={() => toggleAmenity(index, amenity)}
