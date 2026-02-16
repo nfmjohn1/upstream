@@ -89,14 +89,17 @@ export function TableCell({
   className,
   mono,
   align = "left",
+  colSpan,
 }: {
   children: React.ReactNode;
   className?: string;
   mono?: boolean;
   align?: "left" | "right" | "center";
+  colSpan?: number;
 }) {
   return (
     <td
+      colSpan={colSpan}
       className={cn(
         "px-4 py-3 text-text-primary",
         mono && "font-mono-upstream",

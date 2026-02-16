@@ -1,6 +1,7 @@
 import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getBookingById, getPackagesByLodge } from "@/lib/queries/bookings";
+import { getLodgePricingData } from "@/lib/queries/pricing";
 import { BookingForm } from "../../_components/booking-form";
 
 export default async function EditBookingPage({
@@ -24,7 +25,7 @@ export default async function EditBookingPage({
 
   if (!profile?.lodge_id) redirect("/onboarding");
 
-  const [booking, packages, rooms] = await Promise.all([
+  const [booking, packages, rooms, pricingData] = await Promise.all([
     getBookingById(supabase, id),
     getPackagesByLodge(supabase, profile.lodge_id),
     supabase
@@ -41,11 +42,17 @@ export default async function EditBookingPage({
           rate: Number(r.rate),
         })),
       ),
+    getLodgePricingData(supabase, profile.lodge_id),
   ]);
 
   if (!booking) notFound();
 
   return (
-    <BookingForm booking={booking} packages={packages} rooms={rooms} />
+    <BookingForm
+      booking={booking}
+      packages={packages}
+      rooms={rooms}
+      pricingData={pricingData}
+    />
   );
 }

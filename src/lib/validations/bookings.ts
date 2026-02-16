@@ -23,6 +23,8 @@ export const bookingSchema = z
       "agent",
       "other",
     ]),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    pricing_snapshot: z.any().nullable().optional(),
   })
   .refine((data) => data.check_out > data.check_in, {
     message: "Check-out must be after check-in",

@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChevronDown, RotateCcw } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
@@ -15,6 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
+import { cn } from "@/lib/utils/cn";
 import { bookingSchema, type BookingInput } from "@/lib/validations/bookings";
 import {
   createBooking,
@@ -22,8 +23,12 @@ import {
   createQuickGuest,
   fetchAvailableRooms,
 } from "@/lib/actions/bookings";
+import { fetchGuestTripCount } from "@/lib/actions/pricing";
+import { calculatePricing } from "@/lib/utils/pricing";
 import { GuestCombobox } from "./guest-combobox";
 import type { BookingDetail } from "@/lib/queries/bookings";
+import type { LodgePricingData } from "@/lib/queries/pricing";
+import type { PricingSnapshot } from "@/types/database";
 
 interface AvailableRoom {
   id: string;
@@ -55,6 +60,7 @@ interface BookingFormProps {
   rooms: AvailableRoom[];
   defaultRoomId?: string;
   defaultCheckIn?: string;
+  pricingData: LodgePricingData;
 }
 
 export function BookingForm({
@@ -63,6 +69,7 @@ export function BookingForm({
   rooms: initialRooms,
   defaultRoomId,
   defaultCheckIn,
+  pricingData,
 }: BookingFormProps) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -77,6 +84,13 @@ export function BookingForm({
   const [newGuestEmail, setNewGuestEmail] = useState("");
   const [newGuestPhone, setNewGuestPhone] = useState("");
   const [creatingGuest, setCreatingGuest] = useState(false);
+
+  // Pricing state
+  const [pricingSnapshot, setPricingSnapshot] =
+    useState<PricingSnapshot | null>(booking?.pricing_snapshot ?? null);
+  const [guestTripCount, setGuestTripCount] = useState(0);
+  const [showBreakdown, setShowBreakdown] = useState(false);
+  const [manualOverride, setManualOverride] = useState(false);
 
   const isEditing = !!booking;
 
@@ -122,8 +136,12 @@ export function BookingForm({
   const depositAmount = watch("deposit_amount");
   const packageId = watch("package_id");
   const roomId = watch("room_id");
+  const guestId = watch("guest_id");
 
-  const balanceDue = Math.max(0, Number(totalAmount ?? 0) - Number(depositAmount ?? 0));
+  const balanceDue = Math.max(
+    0,
+    Number(totalAmount ?? 0) - Number(depositAmount ?? 0),
+  );
 
   // Refresh available rooms when dates change
   useEffect(() => {
@@ -136,31 +154,79 @@ export function BookingForm({
     });
   }, [checkIn, checkOut, booking?.id]);
 
-  // Auto-fill total from package or room rate
+  // Fetch guest trip count for returning-guest discount
   useEffect(() => {
+    if (!guestId) {
+      setGuestTripCount(0);
+      return;
+    }
+    fetchGuestTripCount(guestId).then(setGuestTripCount);
+  }, [guestId]);
+
+  // Auto-calculate total using pricing engine
+  useEffect(() => {
+    if (manualOverride) return;
     if (!checkIn || !checkOut || checkOut <= checkIn) return;
 
-    const cin = new Date(checkIn + "T12:00:00");
-    const cout = new Date(checkOut + "T12:00:00");
-    const nights = Math.round(
-      (cout.getTime() - cin.getTime()) / (1000 * 60 * 60 * 24),
-    );
+    let baseRate: number;
+    let source: "room" | "package";
 
     if (packageId) {
       const pkg = packages.find((p) => p.id === packageId);
-      if (pkg) {
-        setValue("total_amount", pkg.base_rate);
-        return;
-      }
+      if (!pkg) return;
+      baseRate = pkg.nights > 0 ? pkg.base_rate / pkg.nights : pkg.base_rate;
+      source = "package";
+    } else if (roomId) {
+      const room = availableRooms.find((r) => r.id === roomId);
+      if (!room) return;
+      baseRate = room.rate;
+      source = "room";
+    } else {
+      setPricingSnapshot(null);
+      return;
     }
 
-    if (roomId) {
-      const room = availableRooms.find((r) => r.id === roomId);
-      if (room) {
-        setValue("total_amount", room.rate * nights);
-      }
-    }
-  }, [packageId, roomId, checkIn, checkOut, packages, availableRooms, setValue]);
+    const today = new Date().toISOString().split("T")[0];
+    const target = source;
+
+    const snapshot = calculatePricing({
+      baseRatePerNight: baseRate,
+      baseRateSource: source,
+      checkIn,
+      checkOut,
+      bookingCreatedDate: booking?.created_at?.split("T")[0] ?? today,
+      seasonalRates: pricingData.seasonalRates.filter(
+        (r) => r.applies_to === target,
+      ),
+      dayOfWeekRates: pricingData.dayOfWeekRates.filter(
+        (r) => r.applies_to === target,
+      ),
+      earlyBirdRule:
+        pricingData.pricingRules.find(
+          (r) => r.type === "early_bird" && r.active,
+        ) ?? null,
+      returningGuestRule:
+        pricingData.pricingRules.find(
+          (r) => r.type === "returning_guest" && r.active,
+        ) ?? null,
+      guestTripCount,
+    });
+
+    setPricingSnapshot(snapshot);
+    setValue("total_amount", snapshot.total);
+  }, [
+    packageId,
+    roomId,
+    checkIn,
+    checkOut,
+    guestTripCount,
+    pricingData,
+    manualOverride,
+    packages,
+    availableRooms,
+    setValue,
+    booking?.created_at,
+  ]);
 
   function handleDateChange(range: {
     start: Date | null;
@@ -201,9 +267,13 @@ export function BookingForm({
 
   async function onSubmit(data: BookingInput) {
     setError(null);
+    const payload = {
+      ...data,
+      pricing_snapshot: manualOverride ? null : pricingSnapshot,
+    };
     const result = isEditing
-      ? await updateBooking(booking.id, data)
-      : await createBooking(data);
+      ? await updateBooking(booking.id, payload)
+      : await createBooking(payload);
 
     if ("error" in result) {
       setError(result.error);
@@ -239,6 +309,16 @@ export function BookingForm({
     start: checkIn ? new Date(checkIn + "T12:00:00") : null,
     end: checkOut ? new Date(checkOut + "T12:00:00") : null,
   };
+
+  // Check if any pricing adjustments are active
+  const hasAdjustments =
+    pricingSnapshot &&
+    pricingSnapshot.nights.length > 0 &&
+    (pricingSnapshot.nights.some(
+      (n) => n.seasonal_multiplier !== 1 || n.dow_multiplier !== 1,
+    ) ||
+      pricingSnapshot.early_bird_discount_amt > 0 ||
+      pricingSnapshot.returning_guest_discount_amt > 0);
 
   return (
     <div className="space-y-8">
@@ -343,15 +423,29 @@ export function BookingForm({
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <Input
-                label="Total Amount"
-                type="number"
-                min={0}
-                step={1}
-                placeholder="0"
-                error={errors.total_amount?.message}
-                {...register("total_amount")}
-              />
+              <div>
+                <Input
+                  label="Total Amount"
+                  type="number"
+                  min={0}
+                  step={1}
+                  placeholder="0"
+                  error={errors.total_amount?.message}
+                  {...register("total_amount", {
+                    onChange: () => setManualOverride(true),
+                  })}
+                />
+                {manualOverride && (
+                  <button
+                    type="button"
+                    className="mt-1 flex items-center gap-1 text-xs text-aged-gold hover:underline"
+                    onClick={() => setManualOverride(false)}
+                  >
+                    <RotateCcw className="h-3 w-3" strokeWidth={1.5} />
+                    Auto-calculate
+                  </button>
+                )}
+              </div>
               <Input
                 label="Deposit Amount"
                 type="number"
@@ -376,6 +470,141 @@ export function BookingForm({
                 </div>
               </div>
             </div>
+
+            {/* Price Breakdown */}
+            {pricingSnapshot &&
+              pricingSnapshot.nights.length > 0 &&
+              !manualOverride && (
+                <div className="mt-4 border-t border-river-rock/10 pt-4">
+                  <button
+                    type="button"
+                    className="small-caps flex items-center gap-1 text-xs text-text-secondary hover:text-aged-gold"
+                    onClick={() => setShowBreakdown(!showBreakdown)}
+                  >
+                    <ChevronDown
+                      className={cn(
+                        "h-3 w-3 transition-transform",
+                        showBreakdown && "rotate-180",
+                      )}
+                      strokeWidth={1.5}
+                    />
+                    Price Breakdown
+                    {hasAdjustments && (
+                      <span className="ml-1 text-aged-gold">
+                        (adjustments applied)
+                      </span>
+                    )}
+                  </button>
+
+                  {showBreakdown && (
+                    <div className="mt-3 space-y-3">
+                      {/* Per-night table */}
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs">
+                          <thead>
+                            <tr className="small-caps text-text-secondary">
+                              <th className="pb-1 text-left font-medium">
+                                Night
+                              </th>
+                              <th className="pb-1 text-right font-medium">
+                                Base
+                              </th>
+                              <th className="pb-1 text-right font-medium">
+                                Season
+                              </th>
+                              <th className="pb-1 text-right font-medium">
+                                DOW
+                              </th>
+                              <th className="pb-1 text-right font-medium">
+                                Total
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {pricingSnapshot.nights.map((n) => (
+                              <tr
+                                key={n.date}
+                                className="border-t border-river-rock/5 font-mono-upstream"
+                              >
+                                <td className="py-1 text-text-secondary">
+                                  {formatDateShort(n.date)}
+                                </td>
+                                <td className="py-1 text-right">
+                                  ${n.base}
+                                </td>
+                                <td
+                                  className={cn(
+                                    "py-1 text-right",
+                                    n.seasonal_multiplier !== 1 &&
+                                      "text-aged-gold",
+                                  )}
+                                >
+                                  {n.seasonal_multiplier !== 1
+                                    ? `${n.seasonal_multiplier}x`
+                                    : "—"}
+                                </td>
+                                <td
+                                  className={cn(
+                                    "py-1 text-right",
+                                    n.dow_multiplier !== 1 && "text-aged-gold",
+                                  )}
+                                >
+                                  {n.dow_multiplier !== 1
+                                    ? `${n.dow_multiplier}x`
+                                    : "—"}
+                                </td>
+                                <td className="py-1 text-right font-semibold">
+                                  ${n.night_total.toLocaleString()}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Subtotal + discounts */}
+                      <div className="space-y-1 border-t border-river-rock/10 pt-2">
+                        <div className="flex justify-between text-xs">
+                          <span className="text-text-secondary">Subtotal</span>
+                          <span className="font-mono-upstream">
+                            ${pricingSnapshot.subtotal.toLocaleString()}
+                          </span>
+                        </div>
+                        {pricingSnapshot.early_bird_discount_amt > 0 && (
+                          <div className="flex justify-between text-xs text-success">
+                            <span>
+                              Early Bird (-
+                              {pricingSnapshot.early_bird_discount_pct}%)
+                            </span>
+                            <span className="font-mono-upstream">
+                              -$
+                              {pricingSnapshot.early_bird_discount_amt.toLocaleString()}
+                            </span>
+                          </div>
+                        )}
+                        {pricingSnapshot.returning_guest_discount_amt > 0 && (
+                          <div className="flex justify-between text-xs text-success">
+                            <span>
+                              Returning Guest (-
+                              {pricingSnapshot.returning_guest_discount_pct}%)
+                            </span>
+                            <span className="font-mono-upstream">
+                              -$
+                              {pricingSnapshot.returning_guest_discount_amt.toLocaleString()}
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex justify-between border-t border-river-rock/10 pt-1 text-sm font-semibold">
+                          <span>Total</span>
+                          <span className="font-mono-upstream">
+                            ${pricingSnapshot.total.toLocaleString()}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
           </CardContent>
         </Card>
 
@@ -453,4 +682,16 @@ export function BookingForm({
       </Modal>
     </div>
   );
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function formatDateShort(d: string): string {
+  return new Date(d + "T12:00:00").toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    weekday: "short",
+  });
 }

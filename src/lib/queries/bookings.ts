@@ -5,6 +5,7 @@ import type {
   PaymentType,
   Guest,
   Package,
+  PricingSnapshot,
 } from "@/types/database";
 
 // ---------------------------------------------------------------------------
@@ -58,6 +59,8 @@ export interface BookingDetail {
   balance_due: number;
   notes: string | null;
   source: string | null;
+  portal_token: string | null;
+  pricing_snapshot: PricingSnapshot | null;
   created_at: string;
   updated_at: string;
   guest: Guest;
@@ -208,6 +211,8 @@ export async function getBookingById(
     balance_due: Number(booking.balance_due),
     notes: booking.notes,
     source: booking.source,
+    portal_token: booking.portal_token ?? null,
+    pricing_snapshot: booking.pricing_snapshot ?? null,
     created_at: booking.created_at,
     updated_at: booking.updated_at,
     guest: booking.guest ?? { id: "", lodge_id: "", name: "Unknown", email: null, phone: null, address: null, skill_level: null, dietary: null, allergies: null, gear_needs: null, emergency_contact: null, emergency_phone: null, notes: null, tags: [], lifetime_value: 0, created_at: "" },

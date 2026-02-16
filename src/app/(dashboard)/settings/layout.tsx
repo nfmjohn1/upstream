@@ -4,11 +4,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils/cn";
 import { PageHeader } from "@/components/ui/page-header";
-import { CreditCard, Receipt } from "lucide-react";
+import { CreditCard, DollarSign, Receipt, Code, Users } from "lucide-react";
 
 const settingsTabs = [
+  { href: "/settings/team", label: "Team", icon: Users },
   { href: "/settings/payments", label: "Payments", icon: CreditCard },
+  { href: "/settings/pricing", label: "Pricing", icon: DollarSign },
   { href: "/settings/billing", label: "Billing", icon: Receipt },
+  { href: "/settings/booking-widget", label: "Booking Widget", icon: Code },
 ];
 
 export default function SettingsLayout({
@@ -22,7 +25,7 @@ export default function SettingsLayout({
     <div className="space-y-8">
       <PageHeader
         title="Settings"
-        subtitle="Manage your lodge's payment processing and subscription."
+        subtitle="Manage your lodge's team, payments, and subscription."
       />
 
       <nav className="flex gap-0 border-b border-river-rock/20">

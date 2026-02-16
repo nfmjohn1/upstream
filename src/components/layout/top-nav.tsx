@@ -1,9 +1,15 @@
 "use client";
 
-import { Bell, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
+import { NotificationPopover } from "@/components/notifications/notification-popover";
 
-export function TopNav() {
+interface TopNavProps {
+  userName?: string;
+  userRole?: string;
+}
+
+export function TopNav({ userName, userRole }: TopNavProps) {
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-river-rock/20 bg-parchment/95 px-6 backdrop-blur-sm">
       {/* Left — Search */}
@@ -23,24 +29,21 @@ export function TopNav() {
 
       {/* Right — Notifications + Profile */}
       <div className="flex items-center gap-4">
-        {/* Notifications */}
-        <button className="relative rounded-[2px] p-2 text-river-rock transition-colors hover:text-text-primary">
-          <Bell className="h-5 w-5" strokeWidth={1.5} />
-          {/* Unread indicator */}
-          <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-aged-gold" />
-        </button>
+        <NotificationPopover />
 
         {/* Divider */}
         <div className="h-6 w-px bg-river-rock/20" />
 
         {/* User */}
         <button className="flex items-center gap-3 rounded-[2px] p-1 transition-colors hover:bg-linen">
-          <Avatar name="John Vishnesky" size="sm" />
+          <Avatar name={userName ?? "User"} size="sm" />
           <div className="hidden text-left sm:block">
             <p className="text-sm font-medium text-text-primary">
-              John Vishnesky
+              {userName ?? "User"}
             </p>
-            <p className="small-caps text-[10px] text-text-secondary">Owner</p>
+            <p className="small-caps text-[10px] text-text-secondary">
+              {userRole ?? "Staff"}
+            </p>
           </div>
         </button>
       </div>

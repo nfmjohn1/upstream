@@ -10,6 +10,8 @@ import {
   type QuickGuestInput,
 } from "@/lib/validations/bookings";
 import { searchGuests, getAvailableRooms } from "@/lib/queries/bookings";
+import { sendLifecycleEmail } from "@/lib/actions/email";
+import { createNotification } from "@/lib/actions/notifications";
 import type { BookingStatus } from "@/types/database";
 
 type ActionResult = { success: true } | { error: string };
@@ -91,15 +93,56 @@ export async function createBooking(
       balance_due: balanceDue < 0 ? 0 : balanceDue,
       notes: d.notes || null,
       source: d.source,
+      pricing_snapshot: d.pricing_snapshot ?? null,
     })
     .select("id")
     .single();
 
   if (error) return { error: error.message };
 
+  // Fire-and-forget: notify staff of new booking
+  const guestName = d.guest_id ? await getGuestName(supabase, d.guest_id) : "A guest";
+  createNotification({
+    lodgeId: result.lodgeId,
+    type: "new_booking",
+    message: `New booking from ${guestName} (${d.check_in} – ${d.check_out})`,
+    link: `/bookings/${newBooking.id}`,
+  }).catch(() => {});
+
+  // Check for overbooking on the same room + dates
+  if (d.room_id) {
+    const { count } = await supabase
+      .from("bookings")
+      .select("id", { count: "exact", head: true })
+      .eq("lodge_id", result.lodgeId)
+      .eq("room_id", d.room_id)
+      .neq("id", newBooking.id)
+      .lt("check_in", d.check_out)
+      .gt("check_out", d.check_in)
+      .in("status", ["inquiry", "confirmed", "checked_in"]);
+
+    if (count && count > 0) {
+      createNotification({
+        lodgeId: result.lodgeId,
+        type: "overbooking_warning",
+        message: `Possible overbooking: room assigned to ${guestName} overlaps with ${count} other booking${count > 1 ? "s" : ""}`,
+        link: `/bookings/${newBooking.id}`,
+      }).catch(() => {});
+    }
+  }
+
   revalidatePath("/bookings");
   revalidatePath("/dashboard");
   return { success: true, id: newBooking.id };
+}
+
+async function getGuestName(supabase: any, guestId: string): Promise<string> {
+  const { data } = await supabase
+    .from("guests")
+    .select("name")
+    .eq("id", guestId)
+    .single();
+  return data?.name ?? "A guest";
 }
 
 export async function updateBooking(
@@ -133,6 +176,7 @@ export async function updateBooking(
       balance_due: balanceDue < 0 ? 0 : balanceDue,
       notes: d.notes || null,
       source: d.source,
+      pricing_snapshot: d.pricing_snapshot ?? null,
     })
     .eq("id", id)
     .eq("lodge_id", result.lodgeId);
@@ -211,6 +255,15 @@ export async function updateBookingStatus(
   revalidatePath(`/bookings/${id}`);
   revalidatePath("/rooms");
   revalidatePath("/dashboard");
+
+  // Fire-and-forget lifecycle emails (never block the status update)
+  if (newStatus === "confirmed") {
+    sendLifecycleEmail({
+      bookingId: id,
+      triggerEvent: "booking_confirmed",
+    }).catch(() => {});
+  }
+
   return { success: true };
 }
 

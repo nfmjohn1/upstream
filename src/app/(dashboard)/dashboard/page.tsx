@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getDashboardData } from "@/lib/queries/dashboard";
+import { runNotificationChecks } from "@/lib/actions/notification-checks";
 import type { BookingStatus } from "@/types/database";
 import { StatCard } from "@/components/ui/stat-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -61,6 +62,12 @@ export default async function DashboardPage() {
 
   if (!profile?.lodge_id) redirect("/onboarding");
 
+  const [dashboardData] = await Promise.all([
+    getDashboardData(supabase, profile.lodge_id),
+    // Fire-and-forget: check for time-based notifications (waiver, overdue)
+    runNotificationChecks().catch(() => {}),
+  ]);
+
   const {
     arrivals,
     departures,
@@ -69,7 +76,7 @@ export default async function DashboardPage() {
     recentBookings,
     seasonSnapshot,
     weeklyOccupancy,
-  } = await getDashboardData(supabase, profile.lodge_id);
+  } = dashboardData;
 
   const today = new Date();
   const formattedDate = today.toLocaleDateString("en-US", {

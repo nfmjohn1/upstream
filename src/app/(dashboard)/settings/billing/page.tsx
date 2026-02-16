@@ -1,9 +1,14 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+import { getBillingInfo } from "@/lib/queries/billing";
 import { BillingShell } from "./_components/billing-shell";
-import type { SubscriptionTier } from "@/types/database";
 
-export default async function BillingSettingsPage() {
+export default async function BillingSettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ success?: string; canceled?: string }>;
+}) {
+  const params = await searchParams;
   const supabase = await createClient();
   const {
     data: { user },
@@ -13,24 +18,29 @@ export default async function BillingSettingsPage() {
 
   const { data: profile } = await supabase
     .from("users")
-    .select("lodge_id")
+    .select("lodge_id, role")
     .eq("id", user.id)
     .single();
 
   if (!profile?.lodge_id) redirect("/onboarding");
 
-  const { data: lodge } = await supabase
-    .from("lodges")
-    .select("id, name, subscription_tier")
-    .eq("id", profile.lodge_id)
-    .single();
-
-  if (!lodge) redirect("/dashboard");
+  const billing = await getBillingInfo(supabase, profile.lodge_id);
+  if (!billing) redirect("/dashboard");
 
   return (
     <BillingShell
-      lodgeName={lodge.name}
-      currentTier={lodge.subscription_tier as SubscriptionTier}
+      billing={billing}
+      isOwner={profile.role === "owner"}
+      successMessage={
+        params.success === "subscribed"
+          ? "Subscription activated! Welcome aboard."
+          : undefined
+      }
+      canceledMessage={
+        params.canceled === "true"
+          ? "Checkout was canceled. No changes were made."
+          : undefined
+      }
     />
   );
 }

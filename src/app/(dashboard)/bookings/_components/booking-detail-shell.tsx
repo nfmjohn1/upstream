@@ -17,7 +17,17 @@ import {
 import { BookingStatusBadge, BOOKING_STATUS_CONFIG } from "./status-badge";
 import { BookingDetailActions } from "./booking-detail-actions";
 import { PaymentActions } from "./payment-actions";
+import {
+  GuideAssignmentActions,
+  GuideAssignmentDeleteButton,
+} from "./guide-assignment-actions";
+import { PortalLinkButton } from "./portal-link-button";
+import { EmailHistoryCard } from "./email-history-card";
+import { PriceBreakdownPanel } from "./price-breakdown-panel";
+import { InvoiceActions } from "./invoice-actions";
 import type { BookingDetail } from "@/lib/queries/bookings";
+import type { EmailLogListItem, EmailTemplateListItem } from "@/lib/queries/email";
+import type { InvoiceListItem } from "@/lib/queries/invoices";
 
 function formatDate(dateStr: string): string {
   return new Date(dateStr + "T12:00:00").toLocaleDateString("en-US", {
@@ -55,9 +65,30 @@ function formatTimestamp(ts: string): string {
 interface BookingDetailShellProps {
   booking: BookingDetail;
   hasStripe?: boolean;
+  guides?: { id: string; name: string }[];
+  waters?: { id: string; name: string }[];
+  boats?: { id: string; name: string }[];
+  tripTypes?: { id: string; name: string }[];
+  emailLogs?: EmailLogListItem[];
+  emailTemplates?: EmailTemplateListItem[];
+  invoices?: InvoiceListItem[];
+  lodgeName?: string;
+  lodgeLocation?: string;
 }
 
-export function BookingDetailShell({ booking, hasStripe = false }: BookingDetailShellProps) {
+export function BookingDetailShell({
+  booking,
+  hasStripe = false,
+  guides = [],
+  waters = [],
+  boats = [],
+  tripTypes = [],
+  emailLogs = [],
+  emailTemplates = [],
+  invoices = [],
+  lodgeName = "",
+  lodgeLocation = "",
+}: BookingDetailShellProps) {
   const nights = getNights(booking.check_in, booking.check_out);
 
   return (
@@ -267,8 +298,20 @@ export function BookingDetailShell({ booking, hasStripe = false }: BookingDetail
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between">
-                <CardTitle>Guide Assignments</CardTitle>
-                <Badge variant="gold">{booking.guideAssignments.length}</Badge>
+                <div className="flex items-center gap-3">
+                  <CardTitle>Guide Assignments</CardTitle>
+                  <Badge variant="gold">{booking.guideAssignments.length}</Badge>
+                </div>
+                <GuideAssignmentActions
+                  bookingId={booking.id}
+                  checkIn={booking.check_in}
+                  checkOut={booking.check_out}
+                  guideAssignments={booking.guideAssignments}
+                  waters={waters}
+                  boats={boats}
+                  tripTypes={tripTypes}
+                  guides={guides}
+                />
               </div>
             </CardHeader>
             <CardContent>
@@ -284,6 +327,7 @@ export function BookingDetailShell({ booking, hasStripe = false }: BookingDetail
                       <TableHead>Guide</TableHead>
                       <TableHead>Water</TableHead>
                       <TableHead>Boat</TableHead>
+                      <TableHead className="w-10">{""}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -309,6 +353,9 @@ export function BookingDetailShell({ booking, hasStripe = false }: BookingDetail
                           <span className="text-sm">
                             {ga.boat_name ?? "—"}
                           </span>
+                        </TableCell>
+                        <TableCell>
+                          <GuideAssignmentDeleteButton assignmentId={ga.id} />
                         </TableCell>
                       </TableRow>
                     ))}
@@ -401,6 +448,20 @@ export function BookingDetailShell({ booking, hasStripe = false }: BookingDetail
             </CardContent>
           </Card>
 
+          {/* Guest Portal */}
+          <PortalLinkButton
+            bookingId={booking.id}
+            portalToken={booking.portal_token}
+          />
+
+          {/* Communications */}
+          <EmailHistoryCard
+            bookingId={booking.id}
+            guestEmail={booking.guest.email}
+            emailLogs={emailLogs}
+            emailTemplates={emailTemplates}
+          />
+
           {/* Financial Summary */}
           <Card>
             <CardHeader>
@@ -440,6 +501,19 @@ export function BookingDetailShell({ booking, hasStripe = false }: BookingDetail
                       : "Paid"}
                   </span>
                 </div>
+
+                {/* Price Breakdown */}
+                {booking.pricing_snapshot && (
+                  <PriceBreakdownPanel snapshot={booking.pricing_snapshot} />
+                )}
+
+                {/* Invoice */}
+                <InvoiceActions
+                  booking={booking}
+                  lodgeName={lodgeName}
+                  lodgeLocation={lodgeLocation}
+                  invoices={invoices}
+                />
               </div>
             </CardContent>
           </Card>

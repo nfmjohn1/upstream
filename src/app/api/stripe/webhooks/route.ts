@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { stripe } from "@/lib/stripe/server";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { sendLifecycleEmailDirect } from "@/lib/email/send-lifecycle";
+import { getTierByPriceId } from "@/lib/stripe/plans";
+import { createNotification } from "@/lib/actions/notifications";
 import type Stripe from "stripe";
 
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -77,12 +80,31 @@ export async function POST(request: Request) {
           .from("bookings")
           .update(updates)
           .eq("id", bookingId);
+
+        // Fire-and-forget confirmation email on auto-confirm
+        if (paymentType === "deposit" && booking.status === "inquiry") {
+          const { data: bookingForEmail } = await supabase
+            .from("bookings")
+            .select("lodge_id")
+            .eq("id", bookingId)
+            .single();
+
+          if (bookingForEmail) {
+            const adminClient = createAdminClient();
+            sendLifecycleEmailDirect({
+              supabase: adminClient,
+              bookingId,
+              lodgeId: bookingForEmail.lodge_id,
+              triggerEvent: "booking_confirmed",
+            }).catch(() => {});
+          }
+        }
       }
 
-      // Update guest lifetime value
+      // Update guest lifetime value + notify staff
       const { data: bookingGuest } = await supabase
         .from("bookings")
-        .select("guest_id")
+        .select("guest_id, lodge_id, guest:guests(name)")
         .eq("id", bookingId)
         .single();
 
@@ -91,6 +113,18 @@ export async function POST(request: Request) {
           p_guest_id: bookingGuest.guest_id,
           p_amount: amountDollars,
         });
+
+        const guestName = (bookingGuest as any).guest?.name ?? "A guest";
+        const formatted = new Intl.NumberFormat("en-US", {
+          style: "currency",
+          currency: "USD",
+        }).format(amountDollars);
+        createNotification({
+          lodgeId: bookingGuest.lodge_id,
+          type: "payment_received",
+          message: `${formatted} Stripe ${paymentType} payment from ${guestName}`,
+          link: `/bookings/${bookingId}`,
+        }).catch(() => {});
       }
 
       break;
@@ -146,6 +180,74 @@ export async function POST(request: Request) {
 
     case "account.updated": {
       // Stripe Connect account status changed — could log or notify
+      break;
+    }
+
+    // --- SaaS subscription lifecycle ---
+
+    case "customer.subscription.created":
+    case "customer.subscription.updated": {
+      const subscription = event.data.object as Stripe.Subscription;
+      const lodgeId = subscription.metadata?.lodge_id;
+      if (!lodgeId) break;
+
+      const priceId = subscription.items.data[0]?.price?.id;
+      const tier = priceId ? getTierByPriceId(priceId) : null;
+
+      const adminClient = createAdminClient();
+      const periodEnd = subscription.items.data[0]?.current_period_end;
+      const updates: Record<string, any> = {
+        stripe_subscription_id: subscription.id,
+        subscription_status: subscription.status,
+        ...(periodEnd && {
+          subscription_period_end: new Date(periodEnd * 1000).toISOString(),
+        }),
+      };
+
+      if (tier) {
+        updates.subscription_tier = tier;
+      }
+
+      await adminClient
+        .from("lodges")
+        .update(updates)
+        .eq("id", lodgeId);
+
+      break;
+    }
+
+    case "customer.subscription.deleted": {
+      const subscription = event.data.object as Stripe.Subscription;
+      const lodgeId = subscription.metadata?.lodge_id;
+      if (!lodgeId) break;
+
+      const adminClient = createAdminClient();
+      await adminClient
+        .from("lodges")
+        .update({
+          subscription_status: "canceled",
+          subscription_tier: "starter",
+          stripe_subscription_id: null,
+          subscription_period_end: null,
+        })
+        .eq("id", lodgeId);
+
+      break;
+    }
+
+    case "invoice.payment_failed": {
+      const invoice = event.data.object as Stripe.Invoice;
+      // Only handle subscription invoices
+      if (invoice.billing_reason === "manual") break;
+
+      const customerId =
+        typeof invoice.customer === "string"
+          ? invoice.customer
+          : invoice.customer?.id;
+
+      console.error(
+        `Payment failed for customer ${customerId}, invoice ${invoice.id}`,
+      );
       break;
     }
 

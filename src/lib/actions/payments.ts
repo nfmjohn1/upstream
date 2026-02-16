@@ -9,6 +9,8 @@ import {
   type RefundInput,
 } from "@/lib/validations/payments";
 import { createRefund } from "@/lib/stripe/connect";
+import { sendLifecycleEmail } from "@/lib/actions/email";
+import { createNotification } from "@/lib/actions/notifications";
 
 type ActionResult = { success: true } | { error: string };
 
@@ -100,6 +102,11 @@ export async function recordPayment(
   // Auto-confirm if deposit paid and currently inquiry
   if (d.type === "deposit" && booking.status === "inquiry") {
     updates.status = "confirmed";
+    // Fire-and-forget confirmation email
+    sendLifecycleEmail({
+      bookingId: d.booking_id,
+      triggerEvent: "booking_confirmed",
+    }).catch(() => {});
   }
 
   await supabase.from("bookings").update(updates).eq("id", booking.id);
@@ -109,6 +116,52 @@ export async function recordPayment(
     p_guest_id: booking.guest_id,
     p_amount: d.amount,
   });
+
+  // Notify staff of payment received
+  const { data: guest } = await supabase
+    .from("guests")
+    .select("name")
+    .eq("id", booking.guest_id)
+    .single();
+  const guestName = guest?.name ?? "A guest";
+  const formatted = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+  }).format(d.amount);
+
+  createNotification({
+    lodgeId: result.lodgeId,
+    type: "payment_received",
+    message: `${formatted} ${d.type} payment received from ${guestName}`,
+    link: `/bookings/${d.booking_id}`,
+  }).catch(() => {});
+
+  // Alert if balance still overdue
+  if (newBalance > 0) {
+    const { data: bk } = await supabase
+      .from("bookings")
+      .select("check_in")
+      .eq("id", d.booking_id)
+      .single();
+    const checkIn = bk?.check_in;
+    if (checkIn) {
+      const daysUntil = Math.floor(
+        (new Date(checkIn).getTime() - Date.now()) / 86_400_000,
+      );
+      if (daysUntil <= 14) {
+        const balFormatted = new Intl.NumberFormat("en-US", {
+          style: "currency",
+          currency: "USD",
+        }).format(newBalance);
+        createNotification({
+          lodgeId: result.lodgeId,
+          type: "balance_overdue",
+          message: `${guestName} still owes ${balFormatted} — arriving in ${daysUntil} day${daysUntil !== 1 ? "s" : ""}`,
+          link: `/bookings/${d.booking_id}`,
+        }).catch(() => {});
+      }
+    }
+  }
 
   revalidatePath(`/bookings/${d.booking_id}`);
   revalidatePath("/bookings");

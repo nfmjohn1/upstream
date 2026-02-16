@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getPackagesByLodge, getAvailableRooms } from "@/lib/queries/bookings";
+import { getPackagesByLodge } from "@/lib/queries/bookings";
+import { getLodgePricingData } from "@/lib/queries/pricing";
 import { BookingForm } from "../_components/booking-form";
 
 export default async function NewBookingPage({
@@ -24,7 +25,7 @@ export default async function NewBookingPage({
 
   if (!profile?.lodge_id) redirect("/onboarding");
 
-  const [packages, rooms] = await Promise.all([
+  const [packages, rooms, pricingData] = await Promise.all([
     getPackagesByLodge(supabase, profile.lodge_id),
     // Get all rooms initially (availability will be refined client-side when dates are selected)
     supabase
@@ -41,12 +42,14 @@ export default async function NewBookingPage({
           rate: Number(r.rate),
         })),
       ),
+    getLodgePricingData(supabase, profile.lodge_id),
   ]);
 
   return (
     <BookingForm
       packages={packages}
       rooms={rooms}
+      pricingData={pricingData}
       defaultRoomId={params.room}
       defaultCheckIn={params.date}
     />

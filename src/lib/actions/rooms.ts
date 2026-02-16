@@ -3,7 +3,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { roomSchema, roomStatusSchema, type RoomInput } from "@/lib/validations/rooms";
-import type { RoomStatus } from "@/types/database";
+import { checkRoomLimit } from "@/lib/utils/tier-limits";
+import type { RoomStatus, SubscriptionTier } from "@/types/database";
 
 type ActionResult = { success: true } | { error: string };
 
@@ -43,6 +44,26 @@ export async function createRoom(
   }
 
   const supabase = await createClient();
+
+  // Check tier limit
+  const { data: lodge } = await supabase
+    .from("lodges")
+    .select("subscription_tier")
+    .eq("id", result.lodgeId)
+    .single();
+
+  if (lodge) {
+    const limit = await checkRoomLimit(
+      supabase,
+      result.lodgeId,
+      lodge.subscription_tier as SubscriptionTier,
+    );
+    if (!limit.allowed) {
+      return {
+        error: `Your ${lodge.subscription_tier} plan allows ${limit.limit} rooms (${limit.current} in use). Upgrade your plan in Settings > Billing to add more.`,
+      };
+    }
+  }
 
   // Get next sort_order
   const { data: maxRoom } = await supabase
